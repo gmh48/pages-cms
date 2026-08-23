@@ -237,6 +237,20 @@ const MediaSchema = z.union([
   }),
 ]);
 
+const CollapsibleSchema = z.union([
+  z.boolean(),
+  z.object(
+    {
+      collapsed: z.boolean().optional(),
+      summary: z.string().optional(),
+    },
+    {
+      message:
+        "'collapsible' must be either a boolean or an object with 'collapsed' and 'summary' properties.",
+    },
+  ),
+]);
+
 // Schema for list attribute (used in both field and content entries)
 const ListSchema = z.union([
   z.boolean(),
@@ -251,19 +265,7 @@ const ListSchema = z.union([
           .number()
           .min(1, "'max' must be a positive integer (minimum 1).")
           .optional(),
-        collapsible: z.union([
-          z.boolean(),
-          z.object(
-            {
-              collapsed: z.boolean().optional(),
-              summary: z.string().optional(),
-            },
-            {
-              message:
-                "'collapsible' must be either a boolean or an object with 'collapsed' and 'summary' properties.",
-            },
-          ),
-        ]),
+        collapsible: CollapsibleSchema,
       },
       {
         message:
@@ -388,6 +390,7 @@ const generateFieldObjectSchema = (
             },
           )
           .optional(),
+        collapsible: CollapsibleSchema.optional(),
         list: ListSchema.optional(),
         hidden: z
           .boolean({

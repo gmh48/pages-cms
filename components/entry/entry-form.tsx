@@ -798,10 +798,21 @@ const ObjectField = forwardRef<HTMLDivElement, NestedFieldProps>(
       keyPrefix,
     } = props;
 
-    const isCollapsible = !!(
+    const isListCollapsible = !!(
       field.list &&
       !(typeof field.list === "object" && field.list?.collapsible === false)
     );
+    const isSingleCollapsible = !field.list && !!field.collapsible;
+    const isCollapsible = isListCollapsible || isSingleCollapsible;
+    const [isSingleOpen, setIsSingleOpen] = useState(
+      !(
+        typeof field.collapsible === "object" && field.collapsible.collapsed
+      ),
+    );
+    const fieldIsOpen = isSingleCollapsible ? isSingleOpen : isOpen;
+    const toggleField = isSingleCollapsible
+      ? () => setIsSingleOpen((open) => !open)
+      : onToggleOpen;
 
     const {
       formState: { errors },
@@ -811,7 +822,9 @@ const ObjectField = forwardRef<HTMLDivElement, NestedFieldProps>(
       return hasFieldPathError(errors, fieldName);
     };
 
-    const itemLabel = hasCollapsibleSummary(field) ? (
+    const itemLabel = isSingleCollapsible ? (
+      field.label || field.name
+    ) : hasCollapsibleSummary(field) ? (
       <ObjectFieldSummaryLabel
         field={field}
         fieldName={fieldName}
@@ -827,26 +840,38 @@ const ObjectField = forwardRef<HTMLDivElement, NestedFieldProps>(
           <header
             className={cn(
               "flex items-center gap-x-2 rounded-t-lg pl-4 pr-1 h-8.5 text-sm font-medium hover:bg-muted transition-colors cursor-pointer",
-              isOpen ? "" : "rounded-b-lg",
+              fieldIsOpen ? "" : "rounded-b-lg",
             )}
-            onClick={onToggleOpen}
+            onClick={toggleField}
           >
             <ChevronRight
               className={cn(
                 "size-4 transition-transform",
-                isOpen ? "rotate-90" : "",
+                fieldIsOpen ? "rotate-90" : "",
               )}
             />
             <span className={hasErrors() ? "text-destructive" : ""}>
               {itemLabel}
             </span>
+            {isSingleCollapsible && field.required && (
+              <Badge variant="secondary" className="text-muted-foreground">
+                <Asterisk className="-ml-1 -mr-0.5" />
+                Required
+              </Badge>
+            )}
+            {isSingleCollapsible && hasExplicitReadonly(field) && (
+              <Badge variant="secondary" className="text-muted-foreground">
+                <Ban className="-ml-0.5" />
+                Readonly
+              </Badge>
+            )}
           </header>
         )}
         <div
           className={cn(
             "p-4 grid gap-6",
             isCollapsible && "border-t",
-            isOpen ? "" : "hidden",
+            fieldIsOpen ? "" : "hidden",
           )}
         >
           {renderFields(
@@ -894,8 +919,12 @@ const SingleField = ({
   } = useFormContext();
   const isRichTextField = field.type === "rich-text";
   const showLabelSlot = isRichTextField && field.options?.switcher !== false;
+  const isSingleObjectCollapsible =
+    field.type === "object" && !field.list && !!field.collapsible;
   const shouldShowFieldMeta =
-    showLabel && (field.label !== false || field.required || showLabelSlot);
+    showLabel &&
+    !isSingleObjectCollapsible &&
+    (field.label !== false || field.required || showLabelSlot);
   const rawLabelSlotId = useId();
   const labelSlotId = useMemo(
     () => `field-label-slot-${rawLabelSlotId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
