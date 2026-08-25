@@ -55,6 +55,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   DndContext,
   closestCenter,
   type DragEndEvent,
@@ -85,6 +92,9 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   ChevronRight,
+  ArrowUp,
+  ArrowDown,
+  MoreHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { interpolate } from "@/lib/schema";
@@ -164,6 +174,63 @@ const hasExplicitReadonly = (field: Field) =>
   Boolean(field.readonly) &&
   !(field as FieldWithReadonlyMeta).__inheritedReadonly;
 
+const MobileListItemActions = ({
+  className,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
+  onDelete,
+  itemNumber,
+}: {
+  className?: string;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onDelete: () => void;
+  itemNumber: number;
+}) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className={cn("md:hidden", className)}
+        aria-label={`Actions for item ${itemNumber}`}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <MoreHorizontal />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent
+      align="end"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <DropdownMenuItem disabled={!canMoveUp} onSelect={onMoveUp}>
+        <ArrowUp />
+        Move up
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!canMoveDown} onSelect={onMoveDown}>
+        <ArrowDown />
+        Move down
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        variant="destructive"
+        onSelect={(event) => {
+          event.preventDefault();
+          onDelete();
+        }}
+      >
+        <Trash2 />
+        Delete
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
 const SortableItem = ({
   id,
   children,
@@ -201,7 +268,7 @@ const SortableItem = ({
           type="button"
           variant="ghost"
           size="icon-sm"
-          className="h-auto w-6 self-stretch cursor-move text-muted-foreground hover:text-foreground"
+          className="hidden md:inline-flex h-auto w-6 self-stretch cursor-move text-muted-foreground hover:text-foreground"
           {...attributes}
           {...listeners}
         >
@@ -218,12 +285,14 @@ const ListItemRow = memo(function ListItemRow({
   field,
   fieldName,
   index,
+  itemCount,
   isOpen,
   defaultOpen,
   isPendingRemove,
   renderFields,
   registerBeforeSubmitHook,
   onToggleOpen,
+  onMove,
   onRequestRemove,
   onRemoveConfirm,
   onPendingRemoveChange,
@@ -232,20 +301,41 @@ const ListItemRow = memo(function ListItemRow({
   field: FieldWithReadonlyMeta;
   fieldName: string;
   index: number;
+  itemCount: number;
   isOpen?: boolean;
   defaultOpen: boolean;
   isPendingRemove: boolean;
   renderFields: RenderFields;
   registerBeforeSubmitHook?: RegisterBeforeSubmitHook;
   onToggleOpen: (index: number) => void;
+  onMove: (index: number, newIndex: number) => void;
   onRequestRemove: (index: number) => void;
   onRemoveConfirm: (index: number) => void;
   onPendingRemoveChange: (index: number, open: boolean) => void;
 }) {
   const isReadonly = Boolean(field.readonly);
+  const isNestedField = field.type === "object" || field.type === "block";
+  const mobileActions = !isReadonly ? (
+    <MobileListItemActions
+      className={isNestedField ? "absolute right-1 top-1 z-20" : undefined}
+      canMoveUp={index > 0}
+      canMoveDown={index < itemCount - 1}
+      onMoveUp={() => onMove(index, index - 1)}
+      onMoveDown={() => onMove(index, index + 1)}
+      onDelete={() => onRequestRemove(index)}
+      itemNumber={index + 1}
+    />
+  ) : null;
   return (
     <SortableItem id={id} readonly={isReadonly}>
-      <div className="grid gap-6 flex-1">
+      <div
+        className={cn(
+          "relative flex-1 min-w-0",
+          isNestedField
+            ? "grid gap-6"
+            : "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1 md:block",
+        )}
+      >
         <SingleField
           field={field}
           fieldName={`${fieldName}.${index}`}
@@ -257,6 +347,7 @@ const ListItemRow = memo(function ListItemRow({
           toggleOpen={() => onToggleOpen(index)}
           index={index}
         />
+        {mobileActions}
       </div>
       {!isReadonly && (
         <Tooltip>
@@ -270,7 +361,7 @@ const ListItemRow = memo(function ListItemRow({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="text-muted-foreground hover:text-foreground self-start"
+                  className="hidden md:inline-flex text-muted-foreground hover:text-foreground self-start"
                   onClick={() => onRequestRemove(index)}
                 >
                   <Trash2 />
@@ -437,6 +528,16 @@ const ListField = ({
     },
     [toggleOpen],
   );
+  const handleMoveItem = useCallback(
+    async (index: number, newIndex: number) => {
+      if (newIndex < 0 || newIndex >= arrayFields.length) return;
+      await runBeforeSubmitHooks?.();
+      setOpenStates((prev) => arrayMove(prev, index, newIndex));
+      move(index, newIndex);
+      toast.success(newIndex < index ? "Item moved up." : "Item moved down.");
+    },
+    [arrayFields.length, move, runBeforeSubmitHooks],
+  );
   const handleRequestRemove = useCallback((index: number) => {
     setPendingRemoveIndex(index);
   }, []);
@@ -522,12 +623,14 @@ const ListField = ({
                     field={field}
                     fieldName={fieldName}
                     index={index}
+                    itemCount={arrayFields.length}
                     isOpen={openStates[index]}
                     defaultOpen={defaultOpen}
                     isPendingRemove={pendingRemoveIndex === index}
                     renderFields={renderFields}
                     registerBeforeSubmitHook={registerBeforeSubmitHook}
                     onToggleOpen={handleToggleOpen}
+                    onMove={handleMoveItem}
                     onRequestRemove={handleRequestRemove}
                     onRemoveConfirm={handleRemoveConfirm}
                     onPendingRemoveChange={handlePendingRemoveChange}
@@ -627,7 +730,12 @@ const BlocksField = forwardRef<HTMLDivElement, NestedFieldProps>(
     return (
       <div className="space-y-3" ref={ref as React.Ref<HTMLDivElement>}>
         {!selectedBlockDefinition ? (
-          <div className="rounded-lg border p-4 space-y-4">
+          <div
+            className={cn(
+              "rounded-lg border p-4 space-y-4",
+              field.list && "pr-12 md:pr-4",
+            )}
+          >
             <div className="text-sm">Choose content block:</div>
             <div className="flex flex-wrap gap-2">
               {blocks.map((blockDef: Field) => (
@@ -649,7 +757,8 @@ const BlocksField = forwardRef<HTMLDivElement, NestedFieldProps>(
           <div className="border rounded-lg">
             <header
               className={cn(
-                "flex items-center gap-x-2 px-4 h-8.5 text-sm font-medium transition-colors rounded-t-lg",
+                "flex items-center gap-x-2 pl-4 h-8.5 text-sm font-medium transition-colors rounded-t-lg",
+                field.list ? "pr-12 md:pr-4" : "pr-4",
                 isOpen ? "" : "rounded-b-lg",
                 isCollapsible ? "cursor-pointer hover:bg-muted" : "",
               )}
@@ -839,7 +948,8 @@ const ObjectField = forwardRef<HTMLDivElement, NestedFieldProps>(
         {isCollapsible && (
           <header
             className={cn(
-              "flex items-center gap-x-2 rounded-t-lg pl-4 pr-1 h-8.5 text-sm font-medium hover:bg-muted transition-colors cursor-pointer",
+              "flex items-center gap-x-2 rounded-t-lg pl-4 h-8.5 text-sm font-medium hover:bg-muted transition-colors cursor-pointer",
+              field.list ? "pr-10 md:pr-1" : "pr-1",
               fieldIsOpen ? "" : "rounded-b-lg",
             )}
             onClick={toggleField}
@@ -871,6 +981,7 @@ const ObjectField = forwardRef<HTMLDivElement, NestedFieldProps>(
           className={cn(
             "p-4 grid gap-6",
             isCollapsible && "border-t",
+            field.list && !isCollapsible && "pr-12 md:pr-4",
             fieldIsOpen ? "" : "hidden",
           )}
         >
