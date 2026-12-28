@@ -1,0 +1,34 @@
+{
+  "name": "pages-cms-vercel",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "pagescms dev",
+    "build": "pagescms build",
+    "build:function": "pagescms build --remote-libsql",
+    "preview": "pagescms preview",
+    "migrate": "pagescms migrate",
+    "setup:github-app": "pagescms-setup-github-app",
+    "migrate:2x": "pagescms-collaborators migrate-2x",
+    "start": "pagescms start"
+  },
+  "dependencies": {
+    "pagescms": "3.11.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@vercel/functions": "3.11.3"
+  },
+  "overrides": {
+    "@tiptap/extension-bubble-menu": "3.31.3",
+    "@tiptap/extension-floating-menu": "3.31.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "@tiptap/extension-bubble-menu": "3.31.3",
+      "@tiptap/extension-floating-menu": "3.31.3"
+    }
+  }
+}
